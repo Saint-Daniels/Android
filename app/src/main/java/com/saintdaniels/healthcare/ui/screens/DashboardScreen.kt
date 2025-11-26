@@ -1,7 +1,12 @@
 package com.saintdaniels.healthcare.ui.screens
 
+import androidx.compose.animation.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -10,63 +15,152 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saintdaniels.healthcare.data.models.*
 import com.saintdaniels.healthcare.ui.theme.*
+import com.saintdaniels.healthcare.ui.viewmodel.DashboardViewModel
+import java.text.SimpleDateFormat
+import java.util.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 @Composable
 fun DashboardScreen(modifier: Modifier = Modifier) {
+    val viewModel: DashboardViewModel = viewModel()
     var selectedTab by remember { mutableStateOf(0) }
-    val balanceData = remember {
-        BalanceData(
-            subsidyBalance = 1247.50,
-            compoundInterest = 18.0,
-            monthlyEarnings = 89.25,
-            totalEarned = 2456.80,
-            totalSpent = 1209.30,
-            pharmacyCount = 3
-        )
-    }
+    
+    val balanceData by viewModel.balanceData.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
     
     Column(modifier = modifier.fillMaxSize()) {
-        // Tab selector
-        TabRow(selectedTabIndex = selectedTab) {
+        // Enhanced header
+        DashboardHeader()
+        
+        // Tab selector with icons
+        ScrollableTabRow(
+            selectedTabIndex = selectedTab,
+            edgePadding = 16.dp,
+            indicator = { tabPositions ->
+                TabRowDefaults.Indicator(
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                    height = 3.dp,
+                    color = PrimaryGreen
+                )
+            }
+        ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Balance") }
+                icon = { Icon(Icons.Default.AccountBalance, contentDescription = null) },
+                text = { Text("Balance", fontSize = 12.sp) }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Mailbox") }
+                icon = { Icon(Icons.Default.Mail, contentDescription = null) },
+                text = { Text("Mailbox", fontSize = 12.sp) }
             )
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                text = { Text("Pharmacies") }
+                icon = { Icon(Icons.Default.LocalPharmacy, contentDescription = null) },
+                text = { Text("Pharmacies", fontSize = 12.sp) }
             )
             Tab(
                 selected = selectedTab == 3,
                 onClick = { selectedTab = 3 },
-                text = { Text("History") }
+                icon = { Icon(Icons.Default.History, contentDescription = null) },
+                text = { Text("History", fontSize = 12.sp) }
             )
         }
         
-        // Tab content
-        when (selectedTab) {
-            0 -> BalanceTab(balanceData)
-            1 -> MailboxTab()
-            2 -> PharmacyNetworkTab()
-            3 -> TransactionHistoryTab()
+        // Tab content with loading state
+        if (isLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = PrimaryGreen)
+            }
+        } else {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn() + slideInHorizontally { it } togetherWith
+                            fadeOut() + slideOutHorizontally { -it }
+                },
+                label = "tab_content"
+            ) { tab ->
+                when (tab) {
+                    0 -> balanceData?.let { EnhancedBalanceTab(it, viewModel) }
+                    1 -> EnhancedMailboxTab(viewModel)
+                    2 -> EnhancedPharmacyNetworkTab(viewModel)
+                    3 -> EnhancedTransactionHistoryTab(viewModel)
+                }
+            }
         }
     }
 }
 
 @Composable
-fun BalanceTab(balanceData: BalanceData) {
+fun DashboardHeader() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = PrimaryGreen
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Welcome Back",
+                    fontSize = 16.sp,
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Dashboard",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+            
+            IconButton(onClick = { /* Notifications */ }) {
+                BadgedBox(badge = { Badge { Text("3") } }) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = "Notifications",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EnhancedBalanceTab(balanceData: BalanceData, viewModel: DashboardViewModel) {
     var chartPeriod by remember { mutableStateOf("1W") }
     
     Column(
@@ -74,59 +168,56 @@ fun BalanceTab(balanceData: BalanceData) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Balance card
+        // Main balance card with gradient
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(15.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite)
+            shape = RoundedCornerShape(24.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(PrimaryGreen, Color(0xFF3D6B42))
+                        )
+                    )
             ) {
-                Text(
-                    text = "Private Subsidy Balance",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "$${String.format("%.2f", balanceData.subsidyBalance)}",
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryGreen
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Monthly Earnings",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    Text(
+                        text = "Private Subsidy Balance",
+                        fontSize = 14.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "$${String.format("%.2f", balanceData.subsidyBalance)}",
+                        fontSize = 56.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        StatColumn(
+                            "Monthly Earnings",
+                            "$${String.format("%.2f", balanceData.monthlyEarnings)}",
+                            Color.White
                         )
-                        Text(
-                            text = "$${String.format("%.2f", balanceData.monthlyEarnings)}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Compound Interest",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                        Text(
-                            text = "${String.format("%.1f", balanceData.compoundInterest)}%",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
+                        StatColumn(
+                            "Interest Rate",
+                            "${String.format("%.1f", balanceData.compoundInterest)}%",
+                            AccentGold
                         )
                     }
                 }
@@ -142,38 +233,111 @@ fun BalanceTab(balanceData: BalanceData) {
                 FilterChip(
                     selected = chartPeriod == period,
                     onClick = { chartPeriod = period },
-                    label = { Text(period) },
-                    modifier = Modifier.weight(1f)
+                    label = { Text(period, fontSize = 12.sp) },
+                    modifier = Modifier.weight(1f),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryGreen,
+                        selectedLabelColor = Color.White
+                    )
                 )
             }
         }
         
-        // Stats cards
+        // Chart placeholder with gradient
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp),
+            shape = RoundedCornerShape(20.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                PrimaryGreen.copy(alpha = 0.1f),
+                                AccentGold.copy(alpha = 0.05f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Default.ShowChart,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = PrimaryGreen.copy(alpha = 0.5f)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Balance Chart",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+            }
+        }
+        
+        // Stats cards row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StatCard(
+            EnhancedStatCard(
                 title = "Total Earned",
                 value = "$${String.format("%.2f", balanceData.totalEarned)}",
                 icon = Icons.Default.ArrowUpward,
-                color = MaterialTheme.colorScheme.primary
+                color = Color(0xFF4CAF50),
+                modifier = Modifier.weight(1f)
             )
-            StatCard(
+            EnhancedStatCard(
                 title = "Total Spent",
                 value = "$${String.format("%.2f", balanceData.totalSpent)}",
                 icon = Icons.Default.ArrowDownward,
-                color = MaterialTheme.colorScheme.error
+                color = Color(0xFFF44336),
+                modifier = Modifier.weight(1f)
             )
         }
+        
+        // Virtual card section
+        VirtualCardSection()
     }
 }
 
 @Composable
-fun StatCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: androidx.compose.ui.graphics.Color) {
+fun StatColumn(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = Color.White.copy(alpha = 0.8f)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = color
+        )
+    }
+}
+
+@Composable
+fun EnhancedStatCard(
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
     Card(
-        modifier = Modifier.weight(1f),
-        shape = RoundedCornerShape(12.dp)
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(
             modifier = Modifier
@@ -184,195 +348,308 @@ fun StatCard(title: String, value: String, icon: androidx.compose.ui.graphics.ve
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(32.dp),
+                tint = color
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = value,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = color
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = title,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                textAlign = TextAlign.Center
             )
         }
     }
 }
 
 @Composable
-fun MailboxTab() {
-    val ads = remember {
-        listOf(
-            AdCampaign(1, "Health Brand A", "Cardiovascular Health Education", "Learn about heart health", 12.50, "2 hours ago", true, "Cardiovascular"),
-            AdCampaign(2, "Wellness Brand B", "Nutrition & Metabolism", "Discover nutrition insights", 8.75, "1 day ago", true, "Nutrition"),
-            AdCampaign(3, "Pharma Brand C", "Mental Health Awareness", "Support mental health", 15.00, "2 days ago", false, "Mental Health")
-        )
-    }
+fun VirtualCardSection() {
+    var showCard by remember { mutableStateOf(false) }
     
-    LazyColumn(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        items(ads.size) { index ->
-            AdCampaignItem(ad = ads[index])
-        }
-    }
-}
-
-@Composable
-fun AdCampaignItem(ad: AdCampaign) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (ad.read) SurfaceWhite else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f)
-        )
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(20.dp)
         ) {
-            Row {
-                if (!ad.read) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Circle,
-                        contentDescription = "Unread",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(8.dp)
+                        Icons.Default.CreditCard,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = PrimaryGreen
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Virtual Card",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
+                IconButton(onClick = { showCard = !showCard }) {
+                    Icon(
+                        if (showCard) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = null,
+                        tint = PrimaryGreen
+                    )
+                }
+            }
+            
+            if (showCard) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = PrimaryGreen
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "**** **** **** 1234",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            letterSpacing = 2.sp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Exp: 12/25",
+                                fontSize = 14.sp,
+                                color = Color.White.copy(alpha = 0.9f)
+                            )
+                            Text(
+                                text = "CVV: ***",
+                                fontSize = 14.sp,
+                                color = Color.White.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Tap to reveal card details",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun EnhancedMailboxTab(viewModel: DashboardViewModel) {
+    val ads by viewModel.adCampaigns.collectAsState()
+    var selectedFilter by remember { mutableStateOf("All") }
+    
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Filter chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("All", "Unread", "Read").forEach { filter ->
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = { selectedFilter = filter },
+                    label = { Text(filter) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryGreen,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+        
+        val filteredAds = when (selectedFilter) {
+            "Unread" -> ads.filter { !it.read }
+            "Read" -> ads.filter { it.read }
+            else -> ads
+        }
+        
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(filteredAds) { ad ->
+                EnhancedAdCampaignItem(ad = ad) {
+                    viewModel.markAdAsRead(ad.id)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EnhancedAdCampaignItem(
+    ad: AdCampaign,
+    onRead: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (ad.read) Color.White else PrimaryGreen.copy(alpha = 0.05f)
+        ),
+        onClick = { if (!ad.read) onRead() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (!ad.read) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(PrimaryGreen),
+                    contentAlignment = Alignment.Center
+                )
+            } else {
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = ad.brand,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = ad.subject,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = ad.preview,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "+$${String.format("%.2f", ad.earnings)}",
-                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = PrimaryGreen
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = ad.date,
+                    text = ad.subject,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = ad.preview,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    maxLines = 2
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun PharmacyNetworkTab() {
-    val pharmacies = remember {
-        listOf(
-            Pharmacy(1, "CVS Pharmacy", "123 Main St", "Austin", "TX", "78701", "(512) 555-0100", 0.5, 30.2672, -97.7431),
-            Pharmacy(2, "Walgreens", "456 Oak Ave", "Austin", "TX", "78702", "(512) 555-0200", 1.2, 30.2747, -97.7403),
-            Pharmacy(3, "H-E-B Pharmacy", "789 Elm St", "Austin", "TX", "78703", "(512) 555-0300", 2.1, 30.2711, -97.7467)
-        )
-    }
-    
-    LazyColumn(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        items(pharmacies.size) { index ->
-            PharmacyItem(pharmacy = pharmacies[index])
-        }
-    }
-}
-
-@Composable
-fun PharmacyItem(pharmacy: Pharmacy) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = pharmacy.name,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                pharmacy.distance?.let {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF4CAF50).copy(alpha = 0.1f)
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "+$${String.format("%.2f", ad.earnings)}",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF4CAF50)
+                        )
+                    }
                     Text(
-                        text = "${String.format("%.1f", it)} mi",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        text = ad.date,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "${pharmacy.address}, ${pharmacy.city}, ${pharmacy.state} ${pharmacy.zipCode}",
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-            )
-            Text(
-                text = pharmacy.phone,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.primary
-            )
         }
     }
 }
 
 @Composable
-fun TransactionHistoryTab() {
-    val transactions = remember {
-        listOf(
-            Transaction(1, TransactionType.EARNED, 12.50, "Health Brand A Campaign", System.currentTimeMillis() - 7200000, null),
-            Transaction(2, TransactionType.SPENT, -45.30, "Prescription Purchase", System.currentTimeMillis() - 86400000, "CVS Pharmacy"),
-            Transaction(3, TransactionType.INTEREST, 2.15, "Daily Compound Interest", System.currentTimeMillis() - 172800000, null)
-        )
-    }
+fun EnhancedPharmacyNetworkTab(viewModel: DashboardViewModel) {
+    val pharmacies by viewModel.pharmacies.collectAsState()
+    var searchText by remember { mutableStateOf("") }
     
-    LazyColumn(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        items(transactions.size) { index ->
-            TransactionItem(transaction = transactions[index])
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Search bar
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { searchText = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            placeholder = { Text("Search pharmacies...") },
+            leadingIcon = {
+                Icon(Icons.Default.Search, contentDescription = null)
+            },
+            trailingIcon = {
+                if (searchText.isNotEmpty()) {
+                    IconButton(onClick = { searchText = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "Clear")
+                    }
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true
+        )
+        
+        val filteredPharmacies = if (searchText.isEmpty()) {
+            pharmacies
+        } else {
+            pharmacies.filter {
+                it.name.contains(searchText, ignoreCase = true) ||
+                it.city.contains(searchText, ignoreCase = true) ||
+                it.address.contains(searchText, ignoreCase = true)
+            }
+        }
+        
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(filteredPharmacies) { pharmacy ->
+                EnhancedPharmacyItem(pharmacy = pharmacy)
+            }
         }
     }
 }
 
 @Composable
-fun TransactionItem(transaction: Transaction) {
+fun EnhancedPharmacyItem(pharmacy: Pharmacy) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        onClick = { /* Navigate to pharmacy details */ }
     ) {
         Row(
             modifier = Modifier
@@ -380,48 +657,173 @@ fun TransactionItem(transaction: Transaction) {
                 .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(
-                imageVector = when (transaction.type) {
-                    TransactionType.EARNED -> Icons.Default.ArrowDownward
-                    TransactionType.SPENT -> Icons.Default.ArrowUpward
-                    TransactionType.INTEREST -> Icons.Default.Percent
-                },
-                contentDescription = null,
-                tint = when (transaction.type) {
-                    TransactionType.EARNED, TransactionType.INTEREST -> MaterialTheme.colorScheme.primary
-                    TransactionType.SPENT -> MaterialTheme.colorScheme.error
-                },
-                modifier = Modifier.size(40.dp)
-            )
+            Card(
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = PrimaryGreen.copy(alpha = 0.1f)
+                )
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.LocalPharmacy,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp),
+                        tint = PrimaryGreen
+                    )
+                }
+            }
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = pharmacy.name,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    pharmacy.distance?.let {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = AccentGold.copy(alpha = 0.1f)
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "${String.format("%.1f", it)} mi",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = AccentGold
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${pharmacy.address}, ${pharmacy.city}, ${pharmacy.state}",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Phone,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = PrimaryGreen
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = pharmacy.phone,
+                        fontSize = 13.sp,
+                        color = PrimaryGreen
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EnhancedTransactionHistoryTab(viewModel: DashboardViewModel) {
+    val transactions by viewModel.transactions.collectAsState()
+    
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(transactions) { transaction ->
+            EnhancedTransactionItem(transaction = transaction)
+        }
+    }
+}
+
+@Composable
+fun EnhancedTransactionItem(transaction: Transaction) {
+    val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+    val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Card(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = when (transaction.type) {
+                        TransactionType.EARNED, TransactionType.INTEREST -> Color(0xFF4CAF50).copy(alpha = 0.1f)
+                        TransactionType.SPENT -> Color(0xFFF44336).copy(alpha = 0.1f)
+                    }
+                )
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = when (transaction.type) {
+                            TransactionType.EARNED -> Icons.Default.ArrowDownward
+                            TransactionType.SPENT -> Icons.Default.ArrowUpward
+                            TransactionType.INTEREST -> Icons.Default.Percent
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = when (transaction.type) {
+                            TransactionType.EARNED, TransactionType.INTEREST -> Color(0xFF4CAF50)
+                            TransactionType.SPENT -> Color(0xFFF44336)
+                        }
+                    )
+                }
+            }
+            
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = transaction.description,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 transaction.pharmacy?.let {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = it,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault()).format(java.util.Date(transaction.date)),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    text = "${dateFormat.format(Date(transaction.date))} • ${timeFormat.format(Date(transaction.date))}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                 )
             }
+            
             Text(
                 text = "${if (transaction.amount >= 0) "+" else ""}$${String.format("%.2f", transaction.amount)}",
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = when (transaction.type) {
-                    TransactionType.EARNED, TransactionType.INTEREST -> MaterialTheme.colorScheme.primary
-                    TransactionType.SPENT -> MaterialTheme.colorScheme.error
+                    TransactionType.EARNED, TransactionType.INTEREST -> Color(0xFF4CAF50)
+                    TransactionType.SPENT -> Color(0xFFF44336)
                 }
             )
         }
     }
 }
-
