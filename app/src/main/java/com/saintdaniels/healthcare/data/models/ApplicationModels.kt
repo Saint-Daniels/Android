@@ -1,0 +1,38 @@
+package com.saintdaniels.healthcare.data.models
+
+data class ApplicationFormData(
+    var firstName: String = "",
+    var middleName: String = "",
+    var lastName: String = "",
+    var suffix: String = "",
+    var email: String = "",
+    var phone: String = "",
+    var dateOfBirth: Long = 0L,
+    var ssn: String = "",
+    var stateOfOrigin: String = "",
+    var isMarried: Boolean = false,
+    var hasChildren: Boolean = false,
+    var isClaimedOnTaxes: Boolean = false,
+    var taxFilingStatus: String = "",
+    var spouseFirstName: String = "",
+    var spouseLastName: String = "",
+    var spouseDateOfBirth: Long = 0L,
+    var spouseSSN: String = "",
+    var streetAddress: String = "",
+    var city: String = "",
+    var state: String = "",
+    var zipCode: String = "",
+    var country: String = "United States",
+    var sameAsResidential: Boolean = true,
+    var mailingStreet: String = "",
+    var mailingCity: String = "",
+    var mailingState: String = "",
+    var mailingZip: String = "",
+    var hasExistingInsurance: Boolean = false,
+    var existingInsuranceType: String = "",
+    var healthInsuranceProvider: String = "",
+    var deductible: String = "",
+    var signatureData: ByteArray? = null,
+    var signatureConsent: Boolean = false
+)
+
